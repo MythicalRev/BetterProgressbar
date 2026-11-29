@@ -1,3 +1,6 @@
+# 1.0.6
+- Update to new GD and Geode version
+- Rewrite Main PlayLayer code for optimization
 # 1.0.5
 - Remove console spam (im dumb)
 - Add toggles for indicators

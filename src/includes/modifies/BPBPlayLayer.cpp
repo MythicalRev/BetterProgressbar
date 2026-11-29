@@ -8,134 +8,129 @@ class $modify(BPBPlayLayer, PlayLayer) {
     struct Fields {
         float m_highestPercent = 0.0f;
         float m_sessionBestPercent = 0.0f;
-        std::string m_oldDataString = "";
+        std::string m_loadedSource;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        PlayLayer::init(level, useReplay, dontCreateObjects);
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         m_fields->m_highestPercent = level->m_normalPercent;
 
         return true;
     }
 
-    void fetchImage(std::string dataString) {
-        geode::ByteVector data = geode::utils::base64::decode(dataString).unwrapOr(geode::ByteVector{});
-        
-        if (data.empty()) {
-            log::error("Base64 decoding failed or string data was corrupted.");
-            return;
+    geode::ByteVector loadImageToByteVector(const asp::fs::Path& imagePath) {
+        auto res = geode::utils::file::readBinary(imagePath);
+        if (!res) {
+            geode::log::error("Failed to read {}: {}", imagePath.string(), res.unwrapErr());
+            return {};
         }
+        return std::move(res).unwrap();
+    }
 
-        if (dataString == m_fields->m_oldDataString) {
-            Loader::get()->queueInMainThread([this, data, dataString]() {
-                if (auto prog = static_cast<CCSprite*>(this->m_progressBar->getChildByID("prog"_spr))) {
-                    auto progSprite = static_cast<CCSprite*>(this->m_progressBar->getChildByIndex(0));
-                    progSprite->setVisible(false);
+    void applyCustomTexture(geode::ByteVector const& data) {
+        if (!m_progressBar || data.empty()) return;
 
-                    prog->setColor({255, 255, 255});
-                    prog->setAnchorPoint({0, .5f});
-                    prog->setPosition(ccp(progSprite->getPositionX(), this->m_progressBar->getContentSize().height / 2));
+        auto prog = static_cast<CCSprite*>(m_progressBar->getChildByID("prog"_spr));
+        if (!prog) return;
 
-                    float barWidth = this->m_progressBar->getContentSize().width;
-                    float fillWidth = progSprite->getTextureRect().size.width * progSprite->getScaleX();
-                    float fillRatio = fillWidth / barWidth;
-
-                    auto texSize = prog->getTexture()->getContentSize();
-                    float displayHeight = progSprite->getTextureRect().size.height * progSprite->getScaleY();
-
-                    prog->setScaleX(barWidth / texSize.width);
-                    prog->setScaleY((displayHeight / texSize.height) * 0.65f);
-
-                    prog->setTextureRect(CCRect(0, 0, texSize.width * fillRatio, texSize.height));
-                            
-                    progSprite->setZOrder(-2);
-                    prog->setZOrder(-1);
-                    prog->setVisible(true);
-                }
-            });
-        } else {
-            Loader::get()->queueInMainThread([this, data, dataString]() {
-                m_fields->m_oldDataString = dataString;
-                
-                auto img = new CCImage();
-                if (img->initWithImageData(const_cast<unsigned char*>(data.data()), data.size())) {
-                    auto tex = new CCTexture2D();
-                    if (tex->initWithImage(img)) {
-                        if (auto prog = static_cast<CCSprite*>(this->m_progressBar->getChildByID("prog"_spr))) {
-                            auto progSprite = static_cast<CCSprite*>(this->m_progressBar->getChildByIndex(0));
-                            
-                            prog->setTexture(tex);
-
-                            prog->setTextureRect({0, 0, tex->getContentSize().width, tex->getContentSize().height / 1.25f});
-
-                            prog->setColor({255, 255, 255});
-                            prog->setAnchorPoint({0, .5f});
-                            prog->setPosition(ccp(progSprite->getPositionX(), this->m_progressBar->getContentSize().height / 2));
-
-                            float barWidth = this->m_progressBar->getContentSize().width;
-                            float fillWidth = progSprite->getTextureRect().size.width * progSprite->getScaleX();
-                            float fillRatio = fillWidth / barWidth;
-
-                            auto texSize = prog->getTexture()->getContentSize();
-                            float displayHeight = progSprite->getTextureRect().size.height * progSprite->getScaleY();
-
-                            prog->setScaleX(barWidth / texSize.width);
-                            prog->setScaleY((displayHeight / texSize.height) * 0.65f);
-
-                            prog->setTextureRect(CCRect(0, 0, texSize.width * fillRatio, texSize.height));
-                            
-                            progSprite->setZOrder(-2);
-                            progSprite->setVisible(false);
-                            prog->setZOrder(-1);
-                            prog->setVisible(true);
-                        }
-                    }
-                    tex->release();
-                }
-                img->release();
-            });
+        auto img = new CCImage();
+        if (img->initWithImageData(const_cast<unsigned char*>(data.data()), data.size())) {
+            auto tex = new CCTexture2D();
+            if (tex->initWithImage(img)) {
+                prog->setTexture(tex);
+            }
+            tex->release();
         }
+        img->release();
+    }
+
+    void updateFill() {
+        if (!m_progressBar) return;
+
+        auto prog = static_cast<CCSprite*>(m_progressBar->getChildByID("prog"_spr));
+        auto progSprite = static_cast<CCSprite*>(m_progressBar->getChildByIndex(0));
+        if (!prog || !progSprite || !prog->getTexture()) return;
+
+        prog->setColor({255, 255, 255});
+        prog->setAnchorPoint({0, .5f});
+        prog->setPosition(ccp(progSprite->getPositionX(), m_progressBar->getContentSize().height / 2));
+
+        float barWidth = m_progressBar->getContentSize().width;
+        float fillWidth = progSprite->getTextureRect().size.width * progSprite->getScaleX();
+        float fillRatio = fillWidth / barWidth;
+
+        auto texSize = prog->getTexture()->getContentSize();
+        float displayHeight = progSprite->getTextureRect().size.height * progSprite->getScaleY();
+
+        prog->setScaleX(barWidth / texSize.width);
+        prog->setScaleY((displayHeight / texSize.height) * 0.65f);
+        prog->setTextureRect(CCRect(0, 0, texSize.width * fillRatio, texSize.height));
+
+        progSprite->setZOrder(-2);
+        progSprite->setVisible(false);
+        prog->setZOrder(-1);
+        prog->setVisible(true);
     }
 
     void updateBar(float dt) {
-        if (this->m_progressBar) {
-            if (Mod::get()->getSavedValue<bool>("custom_bar", false) == true) {
-                if (Mod::get()->getSettingValue<std::filesystem::path>("customBar") != "Please pick an image file.") {
-                    auto data = loadImageToByteVector(Mod::get()->getSettingValue<std::filesystem::path>("customBar"));
-                    std::string dataString = geode::utils::base64::encode(data);
+        if (!m_progressBar) return;
 
-                    if (!dataString.empty()) {
-                        fetchImage(dataString);
-                    }
-                } else {
-                    auto dataString = Mod::get()->getSavedValue<std::string>("selected_bar", "");
-                    if (!dataString.empty()) {
-                        fetchImage(dataString);
-                    }
+        if (Mod::get()->getSavedValue<bool>("custom_bar", false)) {
+            auto path = Mod::get()->getSettingValue<asp::fs::Path>("customBar");
+            bool usePath = path != "Please pick an image file.";
+
+            std::string key;
+            std::string saved;
+            if (usePath) {
+                key = "path:" + path.string();
+            } else {
+                saved = Mod::get()->getSavedValue<std::string>("selected_bar", "");
+                key = "saved:" + std::to_string(std::hash<std::string>{}(saved));
+            }
+
+            if (key != m_fields->m_loadedSource) {
+                geode::ByteVector data;
+                if (usePath) {
+                    data = loadImageToByteVector(path);
+                } else if (!saved.empty()) {
+                    data = geode::utils::base64::decode(saved).unwrapOr(geode::ByteVector{});
                 }
-            } else {
-                auto prog = this->m_progressBar->getChildByID("prog"_spr);
-                auto progSprite = static_cast<CCSprite*>(this->m_progressBar->getChildByIndex(0));
 
-                prog->setVisible(false);
-                progSprite->setVisible(true);
+                if (!data.empty()) {
+                    applyCustomTexture(data);
+                } else {
+                    geode::log::error("Custom bar image could not be loaded.");
+                }
+                m_fields->m_loadedSource = key;
             }
 
-            if (Mod::get()->getSettingValue<bool>("sessionOn") && m_fields->m_sessionBestPercent > 1.0f && m_fields->m_sessionBestPercent != m_fields->m_highestPercent) {
-                this->m_progressBar->getChildByID("sessionbest"_spr)->setVisible(true);
-            } else {
-                this->m_progressBar->getChildByID("sessionbest"_spr)->setVisible(false);
-            }
+            updateFill();
+        } else {
+            auto prog = m_progressBar->getChildByID("prog"_spr);
+            auto progSprite = m_progressBar->getChildByIndex(0);
 
-            if (Mod::get()->getSettingValue<bool>("bestOn") && m_fields->m_highestPercent > 1.0f && m_fields->m_highestPercent < 100.0f) {
-                this->m_progressBar->getChildByID("bestpercent"_spr)->setVisible(true);
-            } else {
-                this->m_progressBar->getChildByID("bestpercent"_spr)->setVisible(false);
-            }
+            if (prog) prog->setVisible(false);
+            if (progSprite) progSprite->setVisible(true);
+        }
+
+        auto sessionBest = m_progressBar->getChildByID("sessionbest"_spr);
+        if (sessionBest) {
+            bool show = Mod::get()->getSettingValue<bool>("sessionOn")
+                && m_fields->m_sessionBestPercent > 1.0f
+                && m_fields->m_sessionBestPercent != m_fields->m_highestPercent;
+            sessionBest->setVisible(show);
+        }
+
+        auto bestPercent = m_progressBar->getChildByID("bestpercent"_spr);
+        if (bestPercent) {
+            bool show = Mod::get()->getSettingValue<bool>("bestOn")
+                && m_fields->m_highestPercent > 1.0f
+                && m_fields->m_highestPercent < 100.0f;
+            bestPercent->setVisible(show);
         }
     }
-    
+
     void startGame() {
         PlayLayer::startGame();
 
@@ -164,37 +159,43 @@ class $modify(BPBPlayLayer, PlayLayer) {
 
     void setupProgressIndecators(float) {
         auto progressBar = this->m_progressBar;
+        if (!progressBar) return;
+        if (progressBar->getChildByID("prog"_spr)) return;
 
         auto progSprite = static_cast<CCSprite*>(progressBar->getChildByIndex(0));
+        if (!progSprite) return;
+
         auto newSprite = CCSprite::create();
         newSprite->setColor({255, 255, 255});
         newSprite->setAnchorPoint({0, .5f});
-        newSprite->setPosition(ccp(progSprite->getPositionX(), this->m_progressBar->getContentSize().height / 2));
+        newSprite->setPosition(ccp(progSprite->getPositionX(), progressBar->getContentSize().height / 2));
         newSprite->setScale(progSprite->getScale());
         newSprite->setZOrder(-1);
         newSprite->setTextureRect(progSprite->getTextureRect());
         newSprite->setID("prog"_spr);
 
-        this->m_progressBar->addChild(newSprite);
+        progressBar->addChild(newSprite);
 
         this->schedule(schedule_selector(BPBPlayLayer::updateBar));
 
         auto sessionBest = CCSprite::create("sessionBest.png"_spr);
-        sessionBest->setPositionX(0.0f);
-        sessionBest->setPositionY(8.0f);
-        sessionBest->setScale(0.15f);
-        sessionBest->setID("sessionbest"_spr);
-        sessionBest->setVisible(false);
-
-        progressBar->addChild(sessionBest);
+        if (sessionBest) {
+            sessionBest->setPositionX(0.0f);
+            sessionBest->setPositionY(8.0f);
+            sessionBest->setScale(0.15f);
+            sessionBest->setID("sessionbest"_spr);
+            sessionBest->setVisible(false);
+            progressBar->addChild(sessionBest);
+        }
 
         auto bestPercent = CCSprite::create("best.png"_spr);
-        bestPercent->setPositionX((progressBar->getContentSize().width * m_fields->m_highestPercent) / 100.0f);
-        bestPercent->setPositionY(8.0f);
-        bestPercent->setScale(0.17f);
-        bestPercent->setID("bestpercent"_spr);
-
-        progressBar->addChild(bestPercent);
+        if (bestPercent) {
+            bestPercent->setPositionX((progressBar->getContentSize().width * m_fields->m_highestPercent) / 100.0f);
+            bestPercent->setPositionY(8.0f);
+            bestPercent->setScale(0.17f);
+            bestPercent->setID("bestpercent"_spr);
+            progressBar->addChild(bestPercent);
+        }
 
         changeProgressIdecators();
     }
@@ -203,63 +204,31 @@ class $modify(BPBPlayLayer, PlayLayer) {
         auto progressBar = this->m_progressBar;
 
         if (progressBar && !this->m_isPracticeMode) {
-            if (m_fields->m_highestPercent > 1.0f) {
-                auto bestPercent = progressBar->getChildByID("bestpercent"_spr);
-                if (bestPercent) {
+            auto bestPercent = progressBar->getChildByID("bestpercent"_spr);
+            auto sessionBest = progressBar->getChildByID("sessionbest"_spr);
+
+            if (bestPercent) {
+                if (m_fields->m_highestPercent > 1.0f) {
                     bestPercent->setVisible(true);
                     bestPercent->setPositionX((progressBar->getContentSize().width * m_fields->m_highestPercent) / 100.0f);
-                }
-            } else {
-                auto bestPercent = progressBar->getChildByID("bestpercent"_spr);
-                if (bestPercent) {
-                    bestPercent->setVisible(false);
-                }  
-            }
-
-            if (m_fields->m_sessionBestPercent > 1.0f) {
-                auto sessionBest = progressBar->getChildByID("sessionbest"_spr);
-                if (sessionBest) {
-                    sessionBest->setVisible(true);
-                    sessionBest->setPositionX((progressBar->getContentSize().width * m_fields->m_sessionBestPercent) / 100.0f);
-                }
-            }
-
-            if (m_fields->m_sessionBestPercent == m_fields->m_highestPercent) {
-                auto bestPercent = progressBar->getChildByID("bestpercent"_spr);
-                auto sessionBest = progressBar->getChildByID("sessionbest"_spr);
-                if (sessionBest && bestPercent) {
-                    sessionBest->setVisible(false);
-                    sessionBest->setPositionX((progressBar->getContentSize().width * m_fields->m_sessionBestPercent) / 100.0f);
-                }
-            }
-
-            if (m_fields->m_highestPercent < 1.0f or m_fields->m_highestPercent >= 100.0f) {
-                auto bestPercent = progressBar->getChildByID("bestpercent"_spr);
-
-                if (bestPercent) {
+                } else {
                     bestPercent->setVisible(false);
                 }
             }
+
+            if (sessionBest && m_fields->m_sessionBestPercent > 1.0f) {
+                sessionBest->setVisible(true);
+                sessionBest->setPositionX((progressBar->getContentSize().width * m_fields->m_sessionBestPercent) / 100.0f);
+            }
+
+            if (sessionBest && bestPercent && m_fields->m_sessionBestPercent == m_fields->m_highestPercent) {
+                sessionBest->setVisible(false);
+                sessionBest->setPositionX((progressBar->getContentSize().width * m_fields->m_sessionBestPercent) / 100.0f);
+            }
+
+            if (bestPercent && (m_fields->m_highestPercent < 1.0f || m_fields->m_highestPercent >= 100.0f)) {
+                bestPercent->setVisible(false);
+            }
         }
-    }
-
-    geode::ByteVector loadImageToByteVector(const std::filesystem::path& imagePath) {
-        std::ifstream file(imagePath, std::ios::binary | std::ios::ate);
-
-        if (!file.is_open()) {
-            geode::log::error("Failed to open image file: {}", imagePath.string());
-            return {};
-        }
-
-        std::streamsize size = file.tellg();
-        file.seekg(0, std::ios::beg);
-
-        geode::ByteVector buffer(size);
-        if (file.read(reinterpret_cast<char*>(buffer.data()), size)) {
-            return buffer;
-        }
-
-        geode::log::error("Failed to read image data from: {}", imagePath.string());
-        return {};
     }
 };

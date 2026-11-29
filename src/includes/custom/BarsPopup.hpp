@@ -126,7 +126,7 @@ protected:
         defaultCell->onUse = [this]() {
             Mod::get()->setSavedValue<std::string>("selected_bar", "");
             Mod::get()->setSavedValue<bool>("custom_bar", false);
-            Mod::get()->setSettingValue<std::filesystem::path>("customBar", "Please pick an image file.");
+            Mod::get()->setSettingValue<asp::fs::Path>("customBar", "Please pick an image file.");
             
             geode::Notification::create("Custom Progress Bar Reset!", geode::NotificationIcon::Success, 5.0f)->show();
 
@@ -191,7 +191,7 @@ protected:
 
                     Mod::get()->setSavedValue<std::string>("selected_bar", base64Str);
                     Mod::get()->setSavedValue<bool>("custom_bar", true);
-                    Mod::get()->setSettingValue<std::filesystem::path>("customBar", "Please pick an image file.");
+                    Mod::get()->setSettingValue<asp::fs::Path>("customBar", "Please pick an image file.");
                     geode::Notification::create("Custom Progress Bar Set!", geode::NotificationIcon::Success, 5.0f)->show();
                     this->onClose(nullptr);
                 } else {

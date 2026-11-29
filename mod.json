@@ -1,14 +1,14 @@
 {
-	"geode": "5.7.1",
+	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2081",
-		"android": "2.2081",
-		"mac": "2.2081",
-		"ios": "2.2081"
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
 	},
 	"id": "mythicalrev.better-progressbar",
 	"name": "Better Progress Bar",
-	"version": "v1.0.5",
+	"version": "v1.0.6",
 	"developer": "MythicalRev",
 	"description": "Adds Custom Progress Bar Images and More!",
 	"dependencies": {

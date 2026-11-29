@@ -7,30 +7,19 @@
 
 using namespace geode::prelude;
 
-geode::ByteVector loadImageToByteVector(const std::filesystem::path& imagePath) {
-    std::ifstream file(imagePath, std::ios::binary | std::ios::ate);
-
-    if (!file.is_open()) {
-        geode::log::error("Failed to open image file: {}", imagePath.string());
+geode::ByteVector loadImageToByteVector(const asp::fs::Path& imagePath) {
+    auto res = geode::utils::file::readBinary(imagePath);
+    if (!res) {
+        geode::log::error("Failed to read {}: {}", imagePath.string(), res.unwrapErr());
         return {};
     }
-
-    std::streamsize size = file.tellg();
-    file.seekg(0, std::ios::beg);
-
-    geode::ByteVector buffer(size);
-    if (file.read(reinterpret_cast<char*>(buffer.data()), size)) {
-        return buffer;
-    }
-
-    geode::log::error("Failed to read image data from: {}", imagePath.string());
-    return {};
+    return std::move(res).unwrap();
 }
 
 $on_mod(Loaded) {
-    listenForSettingChanges<std::filesystem::path>("customBar", [](std::filesystem::path value) {
-        if (Mod::get()->getSettingValue<std::filesystem::path>("customBar") != "Please pick an image file.") {
-            auto data = loadImageToByteVector(Mod::get()->getSettingValue<std::filesystem::path>("customBar"));
+    listenForSettingChanges<asp::fs::Path>("customBar", [](asp::fs::Path value) {
+        if (Mod::get()->getSettingValue<asp::fs::Path>("customBar") != "Please pick an image file.") {
+            auto data = loadImageToByteVector(Mod::get()->getSettingValue<asp::fs::Path>("customBar"));
 
             Loader::get()->queueInMainThread([data]() {
                 auto img = new CCImage();
@@ -42,7 +31,7 @@ $on_mod(Loaded) {
                             Mod::get()->setSavedValue<bool>("custom_bar", true);
                         } else {
                             geode::Notification::create("Image Too Large! (Max 1000x1000)", geode::NotificationIcon::Error, 5.0f)->show();
-                            Mod::get()->setSettingValue<std::filesystem::path>("customBar", "Please pick an image file.");
+                            Mod::get()->setSettingValue<asp::fs::Path>("customBar", "Please pick an image file.");
                         }
 
                         tex->release();
@@ -70,7 +59,7 @@ class $modify(BPBPauseLayer, PauseLayer) {
             menu_selector(BPBPauseLayer::onButton)
         );
 
-        auto menu = this->getChildByID("right-button-menu");
+        auto menu = this->m_mainLayer->getChildByID("right-button-menu");
         menu->addChild(openBars);
         openBars->setID("openBars"_spr);
         menu->updateLayout();
